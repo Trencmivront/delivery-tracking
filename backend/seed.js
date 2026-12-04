@@ -24,12 +24,12 @@ async function run() {
   let conn;
   try {
     conn = await mysql.createConnection(DB_CONFIG);
-    console.log('✅ Connected to MySQL');
+    console.info('Connected to MySQL');
 
     // Create database
     await conn.query(`CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
     await conn.query(`USE \`${DB_NAME}\``);
-    console.log(`✅ Database \`${DB_NAME}\` ready`);
+    console.info(`Database \`${DB_NAME}\` ready`);
 
     // Statuses
     await conn.query(`
@@ -54,7 +54,7 @@ async function run() {
         [code, label, sort_order]
       );
     }
-    console.log('✅ Delivery statuses seeded');
+    console.info('Delivery statuses seeded');
 
     // Orders
     await conn.query(`
@@ -98,7 +98,15 @@ async function run() {
         FOREIGN KEY (status_code) REFERENCES delivery_statuses(code)
       )
     `);
-    console.log('✅ Tables created');
+    console.info('Tables created');
+
+    // Clear existing data before seeding
+    await conn.query('SET FOREIGN_KEY_CHECKS = 0');
+    await conn.query('TRUNCATE TABLE status_history');
+    await conn.query('TRUNCATE TABLE route_waypoints');
+    await conn.query('TRUNCATE TABLE orders');
+    await conn.query('SET FOREIGN_KEY_CHECKS = 1');
+    console.info('Existing order data cleared');
 
     // ─── Sample Orders ────────────────────────────────────────────────────────
     const sampleOrders = [
@@ -252,22 +260,22 @@ async function run() {
         );
       }
 
-      console.log(`  📦 Seeded order ${o.order_code} (${o.status_code})`);
+      console.info(`Seeded order ${o.order_code} (${o.status_code})`);
     }
 
-    console.log('\n🎉 Database setup complete!');
-    console.log('   Sample order codes:');
+    console.info('\nDatabase setup complete!');
+    console.info('Sample order codes:');
     sampleOrders.forEach((o) =>
-      console.log(`   • ${o.order_code}  → ${o.status_code}`)
+      console.info(`   • ${o.order_code}  → ${o.status_code}`)
     );
 
   } catch (err) {
-    console.error('\n❌ Setup failed:', err.message);
+    console.error('\nSetup failed:', err.message);
     if (err.code === 'ER_ACCESS_DENIED_ERROR') {
-      console.error('   → Check DB_USER and DB_PASSWORD in backend/.env');
+      console.error('→ Check DB_USER and DB_PASSWORD in backend/.env');
     }
     if (err.code === 'ECONNREFUSED' || err.code === 'ENOENT') {
-      console.error('   → MySQL is not running. Start it with: sudo service mysql start');
+      console.error('→ MySQL is not running. Start it with: sudo service mysql start');
     }
     process.exit(1);
   } finally {

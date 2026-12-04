@@ -12,6 +12,8 @@ export function useDeliverySocket({ orderCode, onInit, onLocation, onError }) {
   const activeRef = useRef(orderCode);
 
   const connect = useCallback(() => {
+    // useRef returns same object for each render. In the useCallback function, it may keep older connection instance.
+    // Close the connection if it exists.
     if (wsRef.current) {
       wsRef.current.close();
     }
