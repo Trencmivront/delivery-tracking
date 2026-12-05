@@ -1,3 +1,13 @@
+import {
+  get_driver_location_by_code,
+  get_order_information_by_code,
+  get_order_status_by_code,
+  get_route_waypoints_by_order_id,
+  get_status_history_by_order_id,
+  get_all_statuses,
+  get_all_delivery_statuses,
+} from './query/get.js';
+
 require('dotenv').config();
 const express = require('express');
 const http = require('http');
@@ -41,19 +51,13 @@ async function startSimulation(orderCode) {
   if (simulations[orderCode]) return;
 
   try {
-    const [rows] = await pool.query(
-      `SELECT rw.lat, rw.lng, rw.label, rw.step_index
-         FROM orders o
-         JOIN route_waypoints rw ON rw.order_id = o.id
-        WHERE o.order_code = ?
-        ORDER BY rw.step_index ASC`,
-      [orderCode]
-    );
+    // inject order_code later into the SQL to prevent SQL injection attacks
+    const [rows] = await pool.query(get_driver_location_by_code, [orderCode]);
 
     if (!rows.length) return;
 
     const [orderRows] = await pool.query(
-      `SELECT status_code FROM orders WHERE order_code = ?`,
+      get_order_status_by_code,
       [orderCode]
     );
 
@@ -194,16 +198,7 @@ app.get('/api/order/:code', async (req, res) => {
 
   try {
     // Fetch order
-    const [orders] = await pool.query(
-      `SELECT o.id, o.order_code, o.sender_name, o.receiver_name,
-              o.receiver_phone, o.description, o.weight_kg,
-              o.status_code, ds.label AS status_label,
-              o.created_at, o.updated_at
-         FROM orders o
-         JOIN delivery_statuses ds ON ds.code = o.status_code
-        WHERE o.order_code = ?`,
-      [orderCode]
-    );
+    const [orders] = await pool.query(get_order_information_by_code,[orderCode]);
 
     if (!orders.length) {
       return res.status(404).json({ error: 'Order not found. Please check your order code.' });
@@ -212,28 +207,13 @@ app.get('/api/order/:code', async (req, res) => {
     const order = orders[0];
 
     // Fetch route
-    const [waypoints] = await pool.query(
-      `SELECT step_index, lat, lng, label
-         FROM route_waypoints
-        WHERE order_id = ?
-        ORDER BY step_index ASC`,
-      [order.id]
-    );
+    const [waypoints] = await pool.query(get_route_waypoints_by_order_id, [order.id]);
 
     // Fetch status history
-    const [history] = await pool.query(
-      `SELECT sh.status_code, ds.label AS status_label, sh.note, sh.changed_at
-         FROM status_history sh
-         JOIN delivery_statuses ds ON ds.code = sh.status_code
-        WHERE sh.order_id = ?
-        ORDER BY sh.changed_at ASC`,
-      [order.id]
-    );
+    const [history] = await pool.query(get_status_history_by_order_id, [order.id]);
 
     // All statuses for timeline
-    const [allStatuses] = await pool.query(
-      `SELECT code, label, sort_order FROM delivery_statuses ORDER BY sort_order ASC`
-    );
+    const [allStatuses] = await pool.query(get_all_statuses);
 
     return res.json({ order, waypoints, history, allStatuses });
   } catch (err) {
@@ -247,7 +227,7 @@ app.get('/api/order/:code', async (req, res) => {
  * Returns all available delivery statuses.
  */
 app.get('/api/statuses', async (_req, res) => {
-  const [rows] = await pool.query('SELECT * FROM delivery_statuses ORDER BY sort_order');
+  const [rows] = await pool.query(get_all_delivery_statuses);
   res.json(rows);
 });
 
@@ -261,6 +241,6 @@ app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 // ─────────────────────────────────────────
 const PORT = process.env.PORT || 4000;
 httpServer.listen(PORT, () => {
-  console.log(`🚀 Delivery Tracking Server running on http://localhost:${PORT}`);
-  console.log(`🔌 WebSocket available on ws://localhost:${PORT}`);
+  console.log(`Delivery Tracking Server running on http://localhost:${PORT}`);
+  console.log(`WebSocket available on ws://localhost:${PORT}`);
 });
