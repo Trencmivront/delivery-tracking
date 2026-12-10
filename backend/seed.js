@@ -9,34 +9,49 @@
  * Run this ONCE after starting MySQL.
  */
 
-import { sampleOrders, statuses } from './query/samples.js';
-import {
-  create_database,
-  use_database,
-  create_delivery_statuses_table,
-  create_orders_table,
-  create_route_waypoints_table,
-  create_status_history_table,
-} from './query/create_table.js';
-import {
-  insert_delivery_status,
-  insert_order,
-  insert_route_waypoint,
-  insert_status_history,
-} from './query/post.js';
-import {
-  set_foreign_key_checks,
-  truncate_status_history,
-  truncate_route_waypoints,
-  truncate_orders,
-} from './query/delete.js';
-import { get_order_id_by_code } from './query/get.js';
 require('dotenv').config();
 const mysql = require('mysql2/promise');
 
+const {
+  statuses,
+  firmBranches,
+  delivers,
+  sampleOrders,
+} = require('./query/samples.js');
+const {
+  create_database,
+  use_database,
+  create_order_statuses_table,
+  create_deliver_table,
+  create_firm_branches_table,
+  create_orders_table,
+  create_order_history_table,
+  create_deliver_location_table,
+  create_order_location_table,
+} = require('./query/create_table.js');
+const {
+  insert_order_status,
+  insert_deliver,
+  insert_firm_branch,
+  insert_order,
+  insert_order_history,
+  insert_deliver_location,
+  insert_order_location,
+} = require('./query/post.js');
+const {
+  set_foreign_key_checks,
+  truncate_order_location,
+  truncate_deliver_location,
+  truncate_order_history,
+  truncate_orders,
+  truncate_firm_branches,
+  truncate_deliver,
+  truncate_order_statuses,
+} = require('./query/delete.js');
+
 const DB_CONFIG = {
-  host:     process.env.DB_HOST     || 'localhost',
-  user:     process.env.DB_USER     || 'root',
+  host: process.env.DB_HOST || 'localhost',
+  user: process.env.DB_USER || 'root',
   password: process.env.DB_PASSWORD || '',
 };
 
@@ -48,69 +63,89 @@ async function run() {
     conn = await mysql.createConnection(DB_CONFIG);
     console.info('Connected to MySQL');
 
-    // Create database
+    // Create and select database
     await conn.query(create_database(DB_NAME));
     await conn.query(use_database(DB_NAME));
     console.info(`Database \`${DB_NAME}\` ready`);
 
-    // Statuses
-    await conn.query(create_delivery_statuses_table);
-
-
-    for (const [code, label, sort_order] of statuses) {
-      await conn.query(insert_delivery_status, [code, label, sort_order]);
-    }
-    console.info('Delivery statuses seeded');
-
-    // Orders
+    // Create tables in foreign-key dependency order
+    await conn.query(create_order_statuses_table);
+    await conn.query(create_deliver_table);
+    await conn.query(create_firm_branches_table);
     await conn.query(create_orders_table);
-
-    // Route waypoints
-    await conn.query(create_route_waypoints_table);
-
-    // Status history
-    await conn.query(create_status_history_table);
+    await conn.query(create_order_history_table);
+    await conn.query(create_deliver_location_table);
+    await conn.query(create_order_location_table);
     console.info('Tables created');
 
     // Clear existing data before seeding
     await conn.query(set_foreign_key_checks(0));
-    await conn.query(truncate_status_history);
-    await conn.query(truncate_route_waypoints);
+    await conn.query(truncate_order_location);
+    await conn.query(truncate_deliver_location);
+    await conn.query(truncate_order_history);
     await conn.query(truncate_orders);
+    await conn.query(truncate_firm_branches);
+    await conn.query(truncate_deliver);
+    await conn.query(truncate_order_statuses);
     await conn.query(set_foreign_key_checks(1));
-    console.info('Existing order data cleared');
+    console.info('Existing data cleared');
 
+    // Seed order statuses
+    for (const [status_id, label] of statuses) {
+      await conn.query(insert_order_status, [status_id, label]);
+    }
+    console.info('Order statuses seeded');
 
+    // Seed firm branches
+    for (const [branch_id, branch_name, city, town] of firmBranches) {
+      await conn.query(insert_firm_branch, [branch_id, branch_name, city, town]);
+    }
+    console.info('Firm branches seeded');
 
+    // Seed delivers and their current locations
+    for (const d of delivers) {
+      await conn.query(insert_deliver, [d.deliver_id, d.deliver_name, d.deliver_number]);
+      await conn.query(insert_deliver_location, [
+        d.deliver_id,
+        d.location.step_index,
+        d.location.lat,
+        d.location.lng,
+      ]);
+    }
+    console.info('Delivers and deliver locations seeded');
+
+    // Seed orders, order locations, and order history
+    const statusLabelById = Object.fromEntries(statuses);
     for (const o of sampleOrders) {
-      // Insert order
-      await conn.query(
-        insert_order,
-        [o.order_code, o.sender_name, o.receiver_name, o.receiver_phone,
-         o.description, o.weight_kg, o.status_code]
-      );
+      await conn.query(insert_order, [
+        o.order_id,
+        o.sender_name,
+        o.receiver_name,
+        o.receiver_phone,
+        o.descrpt,
+        o.weight_kg,
+        o.status_id,
+        o.deliver_id,
+      ]);
 
-      const [[{ id }]] = await conn.query(get_order_id_by_code, [o.order_code]);
+      await conn.query(insert_order_location, [
+        o.order_id,
+        o.location.lat,
+        o.location.lng,
+      ]);
 
-      // Waypoints
-      for (const [step_index, lat, lng, label] of o.waypoints) {
-        await conn.query(insert_route_waypoint, [id, step_index, lat, lng, label]);
+      for (const [status_id, branch_id] of o.history) {
+        await conn.query(insert_order_history, [o.order_id, status_id, branch_id]);
       }
 
-      // History
-      for (const [status_code, note] of o.history) {
-        await conn.query(insert_status_history, [id, status_code, note]);
-      }
-
-      console.info(`Seeded order ${o.order_code} (${o.status_code})`);
+      console.info(`Seeded order ${o.order_id} (${statusLabelById[o.status_id]})`);
     }
 
     console.info('\nDatabase setup complete!');
-    console.info('Sample order codes:');
+    console.info('Sample order IDs:');
     sampleOrders.forEach((o) =>
-      console.info(`   • ${o.order_code}  → ${o.status_code}`)
+      console.info(`   • ${o.order_id}  → ${statusLabelById[o.status_id]}`)
     );
-
   } catch (err) {
     console.error('\nSetup failed:', err.message);
     if (err.code === 'ER_ACCESS_DENIED_ERROR') {

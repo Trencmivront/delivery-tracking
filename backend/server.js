@@ -1,19 +1,16 @@
-import {
-  get_driver_location_by_code,
-  get_order_information_by_code,
-  get_order_status_by_code,
-  get_route_waypoints_by_order_id,
-  get_status_history_by_order_id,
-  get_all_statuses,
-  get_all_delivery_statuses,
-} from './query/get.js';
-
 require('dotenv').config();
 const express = require('express');
 const http = require('http');
 const WebSocket = require('ws');
 const cors = require('cors');
 const pool = require('./db');
+const {
+  get_deliver_waypoints_by_order_id,
+  get_order_information_by_id,
+  get_order_status_by_id,
+  get_order_history_by_order_id,
+  get_all_statuses,
+} = require('./query/get.js');
 
 const app = express();
 app.use(cors());
@@ -21,19 +18,38 @@ app.use(express.json());
 
 const httpServer = http.createServer(app);
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const STATUS_CODE_BY_ID = {
+  1: 'pending',
+  2: 'in_warehouse',
+  3: 'in_transit',
+  4: 'out_delivery',
+  5: 'delivered',
+};
+
+function isValidUuid(value) {
+  return typeof value === 'string' && UUID_REGEX.test(value);
+}
+
+function getStatusCode(statusId, label = '') {
+  if (STATUS_CODE_BY_ID[statusId]) return STATUS_CODE_BY_ID[statusId];
+  return label.toLowerCase().trim().replace(/\s+/g, '_');
+}
+
 // ─────────────────────────────────────────
 // WebSocket Server
 // ─────────────────────────────────────────
 const wss = new WebSocket.Server({ server: httpServer });
 
-// Active driver simulations: orderCode -> { intervalId, stepIndex, waypoints, clients }
+// Active driver simulations: orderId -> { intervalId, stepIndex, waypoints, clients, status }
 const simulations = {};
 
 /**
- * Broadcast a message to all clients subscribed to an orderCode.
+ * Broadcast a message to all clients subscribed to an orderId.
  */
-function broadcast(orderCode, data) {
-  const sim = simulations[orderCode];
+function broadcast(orderId, data) {
+  const sim = simulations[orderId];
   if (!sim) return;
   const msg = JSON.stringify(data);
   sim.clients.forEach((client) => {
@@ -44,33 +60,25 @@ function broadcast(orderCode, data) {
 }
 
 /**
- * Start (or restart) the driver location simulation for a given order.
+ * Start (or restart) the driver location simulation for a given order_id.
  */
-async function startSimulation(orderCode) {
-  // Avoid duplicate simulations
-  if (simulations[orderCode]) return;
+async function startSimulation(orderId) {
+  if (simulations[orderId]) return;
 
   try {
-    // inject order_code later into the SQL to prevent SQL injection attacks
-    const [rows] = await pool.query(get_driver_location_by_code, [orderCode]);
-
+    const [rows] = await pool.query(get_deliver_waypoints_by_order_id, [orderId, orderId]);
     if (!rows.length) return;
 
-    const [orderRows] = await pool.query(
-      get_order_status_by_code,
-      [orderCode]
-    );
+    const [orderRows] = await pool.query(get_order_status_by_id, [orderId]);
+    const status = getStatusCode(orderRows[0]?.status_id, orderRows[0]?.status_label);
 
-    const status = orderRows[0]?.status_code || 'pending';
-
-    // For delivered or pending orders: jump straight to the last/first waypoint
     let startStep = 0;
     if (status === 'delivered') startStep = rows.length - 1;
     if (status === 'pending' || status === 'in_warehouse') startStep = 0;
     if (status === 'in_transit') startStep = Math.floor(rows.length * 0.2);
     if (status === 'out_delivery') startStep = Math.floor(rows.length * 0.6);
 
-    simulations[orderCode] = {
+    simulations[orderId] = {
       intervalId: null,
       stepIndex: startStep,
       waypoints: rows,
@@ -78,12 +86,13 @@ async function startSimulation(orderCode) {
       status,
     };
 
-    const sim = simulations[orderCode];
+    const sim = simulations[orderId];
 
     // Broadcast current position immediately
-    broadcast(orderCode, {
+    broadcast(orderId, {
       type: 'location',
-      orderCode,
+      orderId,
+      orderCode: orderId,
       step: sim.stepIndex,
       total: sim.waypoints.length,
       lat: sim.waypoints[sim.stepIndex].lat,
@@ -96,7 +105,7 @@ async function startSimulation(orderCode) {
     if (status === 'delivered' || status === 'pending' || status === 'in_warehouse') return;
 
     sim.intervalId = setInterval(() => {
-      if (!simulations[orderCode]) return;
+      if (!simulations[orderId]) return;
 
       sim.stepIndex++;
       if (sim.stepIndex >= sim.waypoints.length) {
@@ -105,9 +114,10 @@ async function startSimulation(orderCode) {
         sim.intervalId = null;
       }
 
-      broadcast(orderCode, {
+      broadcast(orderId, {
         type: 'location',
-        orderCode,
+        orderId,
+        orderCode: orderId,
         step: sim.stepIndex,
         total: sim.waypoints.length,
         lat: sim.waypoints[sim.stepIndex].lat,
@@ -115,7 +125,7 @@ async function startSimulation(orderCode) {
         label: sim.waypoints[sim.stepIndex].label,
         status: sim.status,
       });
-    }, 2000); // Move every 2 seconds
+    }, 2000);
   } catch (err) {
     console.error('Simulation error:', err.message);
   }
@@ -127,16 +137,21 @@ wss.on('connection', (ws) => {
   ws.on('message', async (raw) => {
     try {
       const msg = JSON.parse(raw);
+      const requestedId = (msg.orderId || '').trim();
 
-      if (msg.type === 'subscribe' && msg.orderCode) {
+      if (msg.type === 'subscribe' && requestedId) {
+        if (!isValidUuid(requestedId)) {
+          ws.send(JSON.stringify({ type: 'error', message: 'Invalid order_id format.' }));
+          return;
+        }
+
         // Unsubscribe from previous order
         if (subscribedOrder && simulations[subscribedOrder]) {
           simulations[subscribedOrder].clients.delete(ws);
         }
 
-        subscribedOrder = msg.orderCode;
+        subscribedOrder = requestedId;
 
-        // Start simulation if not running
         if (!simulations[subscribedOrder]) {
           await startSimulation(subscribedOrder);
         }
@@ -144,11 +159,11 @@ wss.on('connection', (ws) => {
         if (simulations[subscribedOrder]) {
           simulations[subscribedOrder].clients.add(ws);
 
-          // Send full route + current position immediately on subscribe
           const sim = simulations[subscribedOrder];
           ws.send(
             JSON.stringify({
               type: 'init',
+              orderId: subscribedOrder,
               orderCode: subscribedOrder,
               waypoints: sim.waypoints,
               step: sim.stepIndex,
@@ -156,10 +171,10 @@ wss.on('connection', (ws) => {
             })
           );
 
-          // Also send current position
           ws.send(
             JSON.stringify({
               type: 'location',
+              orderId: subscribedOrder,
               orderCode: subscribedOrder,
               step: sim.stepIndex,
               total: sim.waypoints.length,
@@ -190,30 +205,48 @@ wss.on('connection', (ws) => {
 // ─────────────────────────────────────────
 
 /**
- * GET /api/order/:code
- * Returns order details, status history, and route waypoints.
+ * GET /api/order/:id
+ * Returns order details, status history, and deliverer route waypoints for an order_id (UUID).
  */
-app.get('/api/order/:code', async (req, res) => {
-  const orderCode = req.params.code.trim().toUpperCase();
+app.get('/api/order/:id', async (req, res) => {
+  const orderId = req.params.id.trim();
+
+  // check if the given id is valid uuid
+  if (!isValidUuid(orderId)) {
+    return res.status(400).json({ error: 'Invalid order_id format. Expected a UUID.' });
+  }
 
   try {
-    // Fetch order
-    const [orders] = await pool.query(get_order_information_by_code,[orderCode]);
+    const [orders] = await pool.query(get_order_information_by_id, [orderId]);
 
     if (!orders.length) {
-      return res.status(404).json({ error: 'Order not found. Please check your order code.' });
+      return res.status(404).json({ error: 'Order not found. Please check your order ID.' });
     }
 
-    const order = orders[0];
+    const row = orders[0];
+    const order = {
+      ...row,
+      order_code: row.order_id,
+      description: row.descrpt,
+      status_code: getStatusCode(row.status_id, row.status_label),
+    };
 
-    // Fetch route
-    const [waypoints] = await pool.query(get_route_waypoints_by_order_id, [order.id]);
+    const [waypoints] = await pool.query(get_deliver_waypoints_by_order_id, [orderId, orderId]);
 
-    // Fetch status history
-    const [history] = await pool.query(get_status_history_by_order_id, [order.id]);
+    const [historyRows] = await pool.query(get_order_history_by_order_id, [orderId]);
+    const history = historyRows.map((h) => ({
+      ...h,
+      status_code: getStatusCode(h.status_id, h.status_label),
+      note: h.branch_name ? `${h.branch_name} (${h.city}, ${h.town})` : null,
+      changed_at: h.created_at,
+    }));
 
-    // All statuses for timeline
-    const [allStatuses] = await pool.query(get_all_statuses);
+    const [statusRows] = await pool.query(get_all_statuses);
+    const allStatuses = statusRows.map((s) => ({
+      ...s,
+      code: getStatusCode(s.status_id, s.label),
+      sort_order: s.status_id,
+    }));
 
     return res.json({ order, waypoints, history, allStatuses });
   } catch (err) {
@@ -224,11 +257,21 @@ app.get('/api/order/:code', async (req, res) => {
 
 /**
  * GET /api/statuses
- * Returns all available delivery statuses.
+ * Returns all available order statuses.
  */
 app.get('/api/statuses', async (_req, res) => {
-  const [rows] = await pool.query(get_all_delivery_statuses);
-  res.json(rows);
+  try {
+    const [rows] = await pool.query(get_all_statuses);
+    const statuses = rows.map((s) => ({
+      ...s,
+      code: getStatusCode(s.status_id, s.label),
+      sort_order: s.status_id,
+    }));
+    return res.json(statuses);
+  } catch (err) {
+    console.error('DB error:', err.message);
+    return res.status(500).json({ error: 'Internal server error.' });
+  }
 });
 
 /**

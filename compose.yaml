@@ -23,6 +23,9 @@ services:
       test: ["CMD", "mysqladmin" ,"ping", "-h", "localhost"]
       timeout: 5s
       retries: 10
+      # expose port to local computer.
+    ports:
+      - "3306:3306"
 
   # our backend server
   server:
