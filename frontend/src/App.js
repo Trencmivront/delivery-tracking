@@ -4,14 +4,6 @@ import { TrackingResult } from './components/TrackingResult';
 
 const API_BASE = 'http://localhost:4000/api';
 
-const SAMPLE_CODES = [
-  { code: 'TRK-001001', status: 'In Transit' },
-  { code: 'TRK-001002', status: 'Out for Delivery' },
-  { code: 'TRK-001003', status: 'Delivered' },
-  { code: 'TRK-001004', status: 'In Warehouse' },
-  { code: 'TRK-001005', status: 'Pending' },
-];
-
 // ─── App ──────────────────────────────────────────────────────────────────────
 export default function App() {
   const [inputCode, setInputCode]   = useState('');
@@ -21,23 +13,62 @@ export default function App() {
   const [searched, setSearched]     = useState('');
 
   const handleSearch = async (code) => {
-    const query = (code || inputCode).trim().toUpperCase();
-    if (!query) return;
+    const orderId = (code || inputCode).trim().toUpperCase();
+    if (!orderId) return;
 
     setLoading(true);
     setError('');
     setOrderData(null);
-    setSearched(query);
+    setSearched(orderId);
 
     try {
-      const res = await fetch(`${API_BASE}/order/${query}`);
-      const json = await res.json();
+      const orderRes = await fetch(`${API_BASE}/order/${orderId}`);
+      const orderBody = await orderRes.json();
 
-      if (!res.ok) {
-        setError(json.error || 'Order not found.');
-      } else {
-        setOrderData(json);
+      if (!orderRes.ok) {
+        setError(orderBody.error || "Order not found.");
+        return;
       }
+
+      let waypointBody = []
+
+      if(orderBody.deliver_id){
+        const waypointsRes = await fetch(`${API_BASE}/deliver/${orderBody.deliver_id}/order/${orderId}`);
+        waypointBody = await waypointsRes.json();
+
+        if (!waypointsRes.ok) {
+          setError(waypointBody.error || `Waypoints for the order id=${orderId} doesn't exists`);
+          return;
+        }
+      }
+      else{
+        console.info("No deliver assigned to the order.");
+      }
+
+      // History must exists indeed...
+      const historyRes = await fetch(`${API_BASE}/history/${orderId}`);
+      const historyBody = await historyRes.json();
+
+      if (!historyRes.ok) {
+        setError(historyBody.error || `History for the order id=${orderId} doesn't exists`);
+        return;
+      }
+
+      const statusRes = await fetch(`${API_BASE}/statuses/all`);
+      const statusBody =  await statusRes.json();
+
+      if (!statusRes.ok) {
+        setError(statusBody.error || `Could not retrieve statuses.`);
+        return;
+      }
+
+      setOrderData({
+        order: orderBody,
+        waypoints: waypointBody,
+        history: historyBody,
+        allStatuses: statusBody
+      });
+
     } catch (e) {
       setError('Cannot connect to server. Is the backend running?');
     } finally {
@@ -48,11 +79,6 @@ export default function App() {
   const handleSubmit = (e) => {
     e.preventDefault();
     handleSearch();
-  };
-
-  const handleHintClick = (code) => {
-    setInputCode(code);
-    handleSearch(code);
   };
 
   return (
@@ -83,23 +109,6 @@ export default function App() {
               {loading ? '🔄 Searching…' : '🔎 Track'}
             </button>
           </form>
-
-          {/* Sample codes hint */}
-          <div className="hint-box">
-            <strong>💡 Try a sample order code:</strong>
-            <div className="hint-codes">
-              {SAMPLE_CODES.map(({ code, status }) => (
-                <button
-                  key={code}
-                  className="hint-code"
-                  onClick={() => handleHintClick(code)}
-                  title={status}
-                >
-                  {code} <span style={{ fontSize: '0.78rem', color: '#64748b' }}>({status})</span>
-                </button>
-              ))}
-            </div>
-          </div>
         </section>
 
         {/* Error */}

@@ -20,19 +20,12 @@ const httpServer = http.createServer(app);
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const STATUS_CODE_BY_ID = {
-  1: 'pending',
-  2: 'in_warehouse',
-  3: 'in_transit',
-  4: 'out_delivery',
-  5: 'delivered',
-};
-
 function isValidUuid(value) {
   return typeof value === 'string' && UUID_REGEX.test(value);
 }
 
-function getStatusCode(statusId, label = '') {
+function getStatusCode(statusId) {
+
   if (STATUS_CODE_BY_ID[statusId]) return STATUS_CODE_BY_ID[statusId];
   return label.toLowerCase().trim().replace(/\s+/g, '_');
 }
@@ -70,7 +63,7 @@ async function startSimulation(orderId) {
     if (!rows.length) return;
 
     const [orderRows] = await pool.query(get_order_status_by_id, [orderId]);
-    const status = getStatusCode(orderRows[0]?.status_id, orderRows[0]?.status_label);
+    const status = getStatusCode(orderRows[0]?.status_id);
 
     let startStep = 0;
     if (status === 'delivered') startStep = rows.length - 1;
@@ -203,76 +196,80 @@ wss.on('connection', (ws) => {
 // ─────────────────────────────────────────
 // REST API Routes
 // ─────────────────────────────────────────
-
 /**
  * GET /api/order/:id
  * Returns order details, status history, and deliverer route waypoints for an order_id (UUID).
  */
-app.get('/api/order/:id', async (req, res) => {
-  const orderId = req.params.id.trim();
+app.use("/api/deliver", require("./api/deliver.js"));
+app.use("/api/order", require("./api/order.js"));
+app.use("/api/statuses", require("./api/statuses.js"));
+app.use("/api/history", require("./api/history.js"));
 
-  // check if the given id is valid uuid
-  if (!isValidUuid(orderId)) {
-    return res.status(400).json({ error: 'Invalid order_id format. Expected a UUID.' });
-  }
+// app.get('/api/order/:id', async (req, res) => {
+//   const orderId = req.params.id.trim();
 
-  try {
-    const [orders] = await pool.query(get_order_information_by_id, [orderId]);
+//   // // check if the given id is valid uuid
+//   // if (!isValidUuid(orderId)) {
+//   //   return res.status(400).json({ error: 'Invalid order_id format. Expected a UUID.' });
+//   // }
 
-    if (!orders.length) {
-      return res.status(404).json({ error: 'Order not found. Please check your order ID.' });
-    }
+//   // try {
+//   //   const [orders] = await pool.query(get_order_information_by_id, [orderId]);
 
-    const row = orders[0];
-    const order = {
-      ...row,
-      order_code: row.order_id,
-      description: row.descrpt,
-      status_code: getStatusCode(row.status_id, row.status_label),
-    };
+//   //   if (!orders.length) {
+//   //     return res.status(404).json({ error: 'Order not found. Please check your order ID.' });
+//   //   }
 
-    const [waypoints] = await pool.query(get_deliver_waypoints_by_order_id, [orderId, orderId]);
+//   //   const row = orders[0];
+//   //   const order = {
+//   //     ...row,
+//   //     order_code: row.order_id,
+//   //     description: row.descrpt,
+//   //     status_code: getStatusCode(row.status_id),
+//   //   };
 
-    const [historyRows] = await pool.query(get_order_history_by_order_id, [orderId]);
-    const history = historyRows.map((h) => ({
-      ...h,
-      status_code: getStatusCode(h.status_id, h.status_label),
-      note: h.branch_name ? `${h.branch_name} (${h.city}, ${h.town})` : null,
-      changed_at: h.created_at,
-    }));
+//     // const [waypoints] = await pool.query(get_deliver_waypoints_by_order_id, [orderId, orderId]);
 
-    const [statusRows] = await pool.query(get_all_statuses);
-    const allStatuses = statusRows.map((s) => ({
-      ...s,
-      code: getStatusCode(s.status_id, s.label),
-      sort_order: s.status_id,
-    }));
+//     // const [historyRows] = await pool.query(get_order_history_by_order_id, [orderId]);
+//     // const history = historyRows.map((h) => ({
+//     //   ...h,
+//     //   status_code: getStatusCode(h.status_id),
+//     //   note: h.branch_name ? `${h.branch_name} (${h.city}, ${h.town})` : null,
+//     //   changed_at: h.created_at,
+//     // }));
 
-    return res.json({ order, waypoints, history, allStatuses });
-  } catch (err) {
-    console.error('DB error:', err.message);
-    return res.status(500).json({ error: 'Internal server error.' });
-  }
-});
+//     // const [statusRows] = await pool.query(get_all_statuses);
+//     // const allStatuses = statusRows.map((s) => ({
+//     //   ...s,
+//     //   code: getStatusCode(s.status_id),
+//     //   sort_order: s.status_id,
+//     // }));
 
-/**
- * GET /api/statuses
- * Returns all available order statuses.
- */
-app.get('/api/statuses', async (_req, res) => {
-  try {
-    const [rows] = await pool.query(get_all_statuses);
-    const statuses = rows.map((s) => ({
-      ...s,
-      code: getStatusCode(s.status_id, s.label),
-      sort_order: s.status_id,
-    }));
-    return res.json(statuses);
-  } catch (err) {
-    console.error('DB error:', err.message);
-    return res.status(500).json({ error: 'Internal server error.' });
-  }
-});
+//     return res.json({ order, waypoints, history, allStatuses });
+//   } catch (err) {
+//     console.error('DB error:', err.message);
+//     return res.status(500).json({ error: 'Internal server error.' });
+//   }
+// });
+
+// /**
+//  * GET /api/statuses
+//  * Returns all available order statuses.
+//  */
+// app.get('/api/statuses', async (_req, res) => {
+//   try {
+//     const [rows] = await pool.query(get_all_statuses);
+//     const statuses = rows.map((s) => ({
+//       ...s,
+//       code: getStatusCode(s.status_id),
+//       sort_order: s.status_id,
+//     }));
+//     return res.json(statuses);
+//   } catch (err) {
+//     console.error('DB error:', err.message);
+//     return res.status(500).json({ error: 'Internal server error.' });
+//   }
+// });
 
 /**
  * Health check

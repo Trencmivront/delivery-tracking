@@ -5,21 +5,20 @@
  * assigned to that deliverer (or just the order's own location if unassigned).
  */
 const get_deliver_waypoints_by_order_id = `
-  SELECT 0 AS step_index, dl.lat, dl.lng, d.deliver_name AS label
-    FROM orders o
-    JOIN deliver d ON d.deliver_id = o.deliver_id
-    JOIN deliver_location dl ON dl.deliver_id = o.deliver_id
-   WHERE o.order_id = UUID_TO_BIN(?)
-  UNION ALL
-  SELECT ROW_NUMBER() OVER (ORDER BY o2.created_at ASC, o2.order_id ASC) AS step_index,
-         ol.lat, ol.lng, o2.receiver_name AS label
-    FROM orders o1
-    JOIN orders o2 ON o2.deliver_id = o1.deliver_id
-                   OR (o1.deliver_id IS NULL AND o2.order_id = o1.order_id)
-    JOIN order_location ol ON ol.order_id = o2.order_id
-   WHERE o1.order_id = UUID_TO_BIN(?)
-   ORDER BY step_index ASC
+  SELECT ol.order_id, ol.lat, ol.lng
+  FROM orders AS o
+  JOIN order_location AS ol
+    ON ol.order_id = o.order_id
+  WHERE o.deliver_id = UUID_TO_BIN(?)
+    AND EXISTS (
+      SELECT 1
+      FROM orders AS target
+      WHERE target.order_id = UUID_TO_BIN(?)
+        AND target.deliver_id = o.deliver_id
+    )
+  ORDER BY o.created_at ASC, o.order_id ASC
 `;
+
 
 /**
  * Get status_id and label of an order by order_id (UUID string).

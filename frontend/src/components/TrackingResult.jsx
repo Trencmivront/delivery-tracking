@@ -18,7 +18,7 @@ export function TrackingResult({ data }) {
   }, []);
 
   useDeliverySocket({
-    orderCode:  data.order.order_code,
+    orderCode:  data.order.order_id,
     onInit:     handleInit,
     onLocation: handleLocation,
   });
@@ -36,13 +36,13 @@ export function TrackingResult({ data }) {
                 driverPos={driverPos}
                 waypoints={waypoints}
                 allStatuses={data.allStatuses}
-                status={data.order.status_code}
+                status={data.order.status_id}
             />
           <div className="map-wrapper">
             <DeliveryMap
               waypoints={waypoints}
               driverPos={driverPos}
-              status={data.order.status_code}
+              status={data.order.status_id}
             />
           </div>
         </div>
