@@ -5,17 +5,16 @@ import { StatusTimeline } from './StatusTimeline';
 // ─── OrderCard ────────────────────────────────────────────────────────────────
 export function OrderCard({ data }) {
   const { order, allStatuses, history } = data;
-  if (!data.waypoints.length) return null;
   return (
     <div className="card">
       <div className="card-header">
         📋 Order Details
       </div>
       <div className="card-body">
-        <div className="order-code">{order.order_code}</div>
+        <div className="order-code">{order.order_id}</div>
 
-        <span className={badgeClass(order.status_code)}>
-          {statusIcon(order.status_code)} {order.status_label}
+        <span className={badgeClass(order.status_label)}>
+          {statusIcon(order.status_label)} {order.status_label}
         </span>
 
         <div className="info-grid" style={{ marginTop: 20 }}>
@@ -37,7 +36,7 @@ export function OrderCard({ data }) {
           </div>
           <div className="info-item" style={{ gridColumn: '1 / -1' }}>
             <label>Description</label>
-            <span>{order.description || '—'}</span>
+            <span>{order.descrpt || '—'}</span>
           </div>
           <div className="info-item">
             <label>Created</label>
@@ -65,7 +64,7 @@ export function OrderCard({ data }) {
       <div className="mp-divider" />
         <StatusTimeline
           allStatuses={allStatuses}
-          currentStatus={order.status_code}
+          currentStatus={order.status_label}
           history={history}
         />
 
@@ -76,18 +75,21 @@ export function OrderCard({ data }) {
               🕐 History Log
             </div>
             <ul className="history-list">
-              {[...history].reverse().map((h, i) => (
-                <li key={i} className="history-item">
-                  <div className="history-dot" />
-                  <div>
-                    <div className="history-label">
-                      {statusIcon(h.status_code)} {h.status_label}
+              {[...history].reverse().map((h, i) => {
+                const note = h.branch_name ? `${h.branch_name} (${h.city}, ${h.town})` : null;
+                return (
+                  <li key={h.history_id ?? i} className="history-item">
+                    <div className="history-dot" />
+                    <div>
+                      <div className="history-label">
+                        {statusIcon(h.status_label)} {h.status_label}
+                      </div>
+                      {note && <div className="history-note">{note}</div>}
+                      <div className="history-time">{formatDate(h.created_at)}</div>
                     </div>
-                    {h.note && <div className="history-note">{h.note}</div>}
-                    <div className="history-time">{formatDate(h.changed_at)}</div>
-                  </div>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           </>
         )}

@@ -22,7 +22,23 @@ export default function App() {
     setSearched(orderId);
 
     try {
-      const orderRes = await fetch(`${API_BASE}/order/${orderId}`);
+      const tokenRes = await fetch(`${API_BASE}/auth/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId }),
+      });
+      const tokenBody = await tokenRes.json();
+
+      if (!tokenRes.ok) {
+        setError(tokenBody.error || 'Authentication failed.');
+        return;
+      }
+
+      const orderRes = await fetch(`${API_BASE}/order/${orderId}`, {
+        headers: {
+          Authorization: `Bearer ${tokenBody.token}`,
+        },
+      });
       const orderBody = await orderRes.json();
 
       if (!orderRes.ok) {
@@ -100,7 +116,7 @@ export default function App() {
             <input
               className="search-input"
               type="text"
-              placeholder="Enter order code (e.g. TRK-001001)"
+              placeholder="Enter order code"
               value={inputCode}
               onChange={(e) => setInputCode(e.target.value)}
               autoFocus

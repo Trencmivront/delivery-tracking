@@ -52,6 +52,9 @@ FROM base as final
 # Use production node environment by default.
 ENV NODE_ENV production
 
+# Install 'serve' globally at build time so container startup does not fetch it from npm
+RUN npm install -g serve
+
 # Run the application as a non-root user.
 USER node
 
@@ -66,6 +69,5 @@ COPY --from=build /usr/src/app/build ./build
 # Expose the port that the application listens on.
 EXPOSE 3000
 
-# Run the application using the built output via react-scripts.
-# 'serve' the static build directory instead of the dev server.
-CMD npx serve -s build -l 3000
+# Run the application using the built output via serve.
+CMD ["serve", "-s", "build", "-l", "3000"]

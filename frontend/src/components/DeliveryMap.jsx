@@ -101,21 +101,40 @@ function FitBounds({ positions }) {
 }
 
 // ─── DeliveryMap ──────────────────────────────────────────────────────────────
-export default function DeliveryMap({ waypoints = [], driverPos, status }) {
+export default function DeliveryMap({ waypoints = [], deliverPosition, status }) {
   const [roadPoints,   setRoadPoints]   = useState([]); // full road geometry
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError,   setRouteError]   = useState(false);
 
-  // Fetch OSRM road geometry whenever waypoints change
-  const waypointKey = waypoints.map((w) => `${w.lat},${w.lng}`).join('|');
+  const normalizedStatus = (status || '').trim().toLowerCase();
+  const isDelivered  = normalizedStatus === 'delivered';
+  const isStationary = normalizedStatus === 'pending' || normalizedStatus === 'in warehouse';
+
+  const hasDeliverPos =
+    deliverPosition?.lat != null && deliverPosition?.lng != null;
+  const showDriver = !isDelivered && !isStationary && hasDeliverPos;
+
+  // Build route points from waypoints (or from deliverPosition to single waypoint when moving)
+  const routeWaypoints =
+    waypoints.length >= 2
+      ? waypoints
+      : waypoints.length === 1 && showDriver
+      ? [deliverPosition, waypoints[0]]
+      : [];
+
+  // Fetch OSRM road geometry whenever route waypoints change
+  const waypointKey = routeWaypoints.map((w) => `${w.lat},${w.lng}`).join('|');
 
   useEffect(() => {
-    if (waypoints.length < 2) return;
+    if (routeWaypoints.length < 2) {
+      setRoadPoints([]);
+      return;
+    }
 
     setRouteLoading(true);
     setRouteError(false);
 
-    fetchRoadRoute(waypoints)
+    fetchRoadRoute(routeWaypoints)
       .then((pts) => {
         setRoadPoints(pts);
         setRouteLoading(false);
@@ -123,45 +142,25 @@ export default function DeliveryMap({ waypoints = [], driverPos, status }) {
       .catch((err) => {
         console.warn('OSRM fetch failed, falling back to straight lines:', err.message);
         // Fallback: use straight-line waypoints
-        setRoadPoints(waypoints.map((w) => [parseFloat(w.lat), parseFloat(w.lng)]));
+        setRoadPoints(routeWaypoints.map((w) => [parseFloat(w.lat), parseFloat(w.lng)]));
         setRouteError(true);
         setRouteLoading(false);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waypointKey]);
 
-  if (!waypoints.length) return null;
+  if (!waypoints.length && !showDriver) return null;
 
   const first = waypoints[0];
   const last  = waypoints[waypoints.length - 1];
 
-  // ── Driver position on the road ──────────────────────────────────────────
-  // Map the WebSocket step index → index in the road geometry array
-  let driverRoadPos = null;
-  let driverRoadIndex = 0;
+  const driverCoords = showDriver
+    ? [parseFloat(deliverPosition.lat), parseFloat(deliverPosition.lng)]
+    : null;
 
-  if (roadPoints.length > 0) {
-    const step  = driverPos?.step  ?? 0;
-    const total = driverPos?.total ?? Math.max(waypoints.length, 1);
-    const pct   = Math.min(step / Math.max(total - 1, 1), 1);
-    driverRoadIndex = Math.floor(pct * (roadPoints.length - 1));
-    driverRoadPos   = roadPoints[driverRoadIndex];
-  }
-
-  const isDelivered  = status === 'delivered';
-  const isStationary = status === 'pending' || status === 'in_warehouse';
-
-  // Completed portion of the road (solid blue)
-  const completedRoad = isDelivered
-    ? roadPoints                           // whole route done
-    : roadPoints.slice(0, driverRoadIndex + 1);
-
-  // Remaining portion (dashed grey)
-  const remainingRoad = isDelivered
-    ? []
-    : roadPoints.slice(driverRoadIndex);
-
-  const mapCenter = [parseFloat(first.lat), parseFloat(first.lng)];
+  const mapCenter = driverCoords
+    ? driverCoords
+    : [parseFloat(first.lat), parseFloat(first.lng)];
 
   return (
     <div style={{ position: 'relative' }}>
@@ -181,57 +180,55 @@ export default function DeliveryMap({ waypoints = [], driverPos, status }) {
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
-        {/* ── Road lines ──────────────────────────────────────────────── */}
-
-        {/* Remaining road — dashed grey */}
-        {remainingRoad.length > 1 && (
+        {/* ── Planned route along waypoints ───────────────────────────── */}
+        {roadPoints.length > 1 && (
           <Polyline
-            positions={remainingRoad}
-            pathOptions={{ color: '#94a3b8', weight: 4, dashArray: '8 6' }}
-          />
-        )}
-
-        {/* Completed road — solid blue */}
-        {completedRoad.length > 1 && (
-          <Polyline
-            positions={completedRoad}
-            pathOptions={{ color: '#2563eb', weight: 5 }}
+            positions={roadPoints}
+            pathOptions={
+              isDelivered
+                ? { color: '#2563eb', weight: 5 }
+                : { color: '#94a3b8', weight: 4, dashArray: '8 6' }
+            }
           />
         )}
 
         {/* ── Markers ─────────────────────────────────────────────────── */}
 
-        {/* Origin / Warehouse */}
-        <Marker
-          position={[parseFloat(first.lat), parseFloat(first.lng)]}
-          icon={warehouseIcon}
-        >
-          <Popup>
-            <strong>📦 Origin</strong>
-            <br />
-            {first.label}
-          </Popup>
-        </Marker>
-
-        {/* Destination */}
-        <Marker
-          position={[parseFloat(last.lat), parseFloat(last.lng)]}
-          icon={destinationIcon}
-        >
-          <Popup>
-            <strong>🏠 Destination</strong>
-            <br />
-            {last.label}
-          </Popup>
-        </Marker>
-
-        {/* Driver truck — only visible when moving */}
-        {!isDelivered && !isStationary && driverRoadPos && (
-          <Marker position={driverRoadPos} icon={driverIcon}>
+        {/* First waypoint / Origin */}
+        {first && (
+          <Marker
+            position={[parseFloat(first.lat), parseFloat(first.lng)]}
+            icon={warehouseIcon}
+          >
             <Popup>
-              <strong>🚚 Driver</strong>
+              <strong>📦 Waypoint 1</strong>
               <br />
-              {driverPos?.label || 'En route…'}
+              {first.label || `${first.lat}, ${first.lng}`}
+            </Popup>
+          </Marker>
+        )}
+
+        {/* Final waypoint / Destination */}
+        {last && waypoints.length > 1 && (
+          <Marker
+            position={[parseFloat(last.lat), parseFloat(last.lng)]}
+            icon={destinationIcon}
+          >
+            <Popup>
+              <strong>🏠 Destination</strong>
+              <br />
+              {last.label || `${last.lat}, ${last.lng}`}
+            </Popup>
+          </Marker>
+        )}
+
+        {/* Deliverer live position — only visible when order is moving */}
+        {showDriver && driverCoords && (
+          <Marker position={driverCoords} icon={driverIcon}>
+            <Popup>
+              <strong>🚚 Deliverer</strong>
+              <br />
+              {`${driverCoords[0].toFixed(5)}, ${driverCoords[1].toFixed(5)}`}
             </Popup>
           </Marker>
         )}

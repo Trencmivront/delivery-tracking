@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const pool = require('../db.js');
 const { get_order_information_by_id } = require('./../query/get.js');
+const { verifyJwt } = require('./../middleware/auth.js');
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -9,7 +10,7 @@ function isValidUuid(value) {
   return typeof value === 'string' && UUID_REGEX.test(value);
 }
 
-router.get('/:id', async (req, res) => {
+router.get('/:id', verifyJwt, async (req, res) => {
   const orderId = req.params.id.trim();
 
   // check if the given id is valid uuid
@@ -24,9 +25,9 @@ router.get('/:id', async (req, res) => {
       return res.status(404).json({ error: 'Order not found. Please check your order ID.' });
     }
 
-    return res.json(response);
+    return res.json(response[0]);
     }catch (e){
-      return res.status(500).json({error: 'Unknow error during fetching waypoints.'});
+      return res.status(500).json({error: 'Error while fetchin order information.'});
     }
 });
 

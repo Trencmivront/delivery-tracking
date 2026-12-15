@@ -31,8 +31,8 @@ USER node
 # Copy the rest of the source files into the image.
 COPY . .
 
-# Expose the port that the application listens on.
-EXPOSE 4000
+# Expose the ports that the application listens on (HTTP 4000, WS 4001).
+EXPOSE 4000 4001
 
 # Run the application.
 CMD npm run dev

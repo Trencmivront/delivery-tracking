@@ -47,6 +47,7 @@ services:
     # exposed port from container to the computer, so that computer can send requests to this port
     ports:
       - 4000:4000
+      - 4001:4001
 
   # runs seed.js once to create tables and insert sample data, then exits
   seeder:
