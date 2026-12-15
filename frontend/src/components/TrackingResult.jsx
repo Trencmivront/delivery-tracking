@@ -3,6 +3,7 @@ import DeliveryMap from './DeliveryMap';
 import { useDeliverySocket } from '../useDeliverySocket';
 import { useCallback, useState } from 'react';
 import { LiveLocationLabel } from './LiveLocationLabel';
+import { MapIcon } from './Icons';
 
 // ─── TrackingResult ───────────────────────────────────────────────────────────
 export function TrackingResult({ data }) {
@@ -28,13 +29,19 @@ export function TrackingResult({ data }) {
   };
 
   return (
-    <>
-      {/* Map spanning full width */}
-      <div className="card map-section">
-        <OrderCard data={liveData} />
+    <div className="tracking-layout">
+      <OrderCard data={liveData} />
 
-        <div className="card-body" style={{ padding: '16px' }}>
-          <div className="card-header">🗺️ Live Driver Map</div>
+      <div className="card map-card">
+        <div className="card-header">
+          <span className="card-header-title">
+            <span className="card-header-icon">
+              <MapIcon size={18} />
+            </span>
+            Live Driver Map
+          </span>
+        </div>
+        <div className="map-card-body">
           <LiveLocationLabel
             deliverPosition={deliverPosition}
             waypoints={waypoints}
@@ -49,6 +56,6 @@ export function TrackingResult({ data }) {
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 }

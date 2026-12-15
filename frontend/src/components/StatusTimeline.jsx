@@ -1,4 +1,5 @@
 import { formatDate, statusIcon } from "../utils";
+import { CheckIcon } from "./Icons";
 
 // ─── StatusTimeline ───────────────────────────────────────────────────────────
 export function StatusTimeline({ allStatuses = [], currentStatus, history = [] }) {
@@ -19,12 +20,12 @@ export function StatusTimeline({ allStatuses = [], currentStatus, history = [] }
         return (
           <div key={s.status_id ?? s.label} className={`timeline-step ${cls}`}>
             <div className={`step-dot ${cls}`}>
-              {isDone   ? '✓' : statusIcon(s.label)}
+              {isDone ? <CheckIcon size={16} /> : statusIcon(s.label)}
             </div>
             <div className="step-content">
               <div className="step-label">{s.label}</div>
               {h && <div className="step-time">{formatDate(h.created_at)}</div>}
-              {note && <div className="step-time" style={{ marginTop: 2 }}>📝 {note}</div>}
+              {note && <div className="step-note">{note}</div>}
             </div>
           </div>
         );

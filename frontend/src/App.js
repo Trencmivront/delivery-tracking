@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import './App.css';
 import { TrackingResult } from './components/TrackingResult';
+import { PackageIcon, SearchIcon, TruckIcon, AlertIcon } from './components/Icons';
 
 const API_BASE = 'http://localhost:4000/api';
 
@@ -101,36 +102,68 @@ export default function App() {
     <div className="app">
       {/* Header */}
       <header className="header">
-        <div className="header-icon">📦</div>
-        <div>
-          <h1>Delivery Tracker</h1>
-          <p>Real-time cargo tracking with live driver location</p>
+        <div className="header-inner">
+          <div className="header-brand">
+            <div className="header-icon">
+              <PackageIcon size={22} />
+            </div>
+            <div>
+              <h1>Delivery Tracker</h1>
+              <p>Real-time cargo tracking with live driver location</p>
+            </div>
+          </div>
+          <div className="header-pill">
+            <span className="live-dot" />
+            Live Telemetry
+          </div>
         </div>
       </header>
 
       <main className="main">
         {/* Search */}
         <section className="search-section">
-          <h2>🔍 Track Your Shipment</h2>
+          <div className="search-header">
+            <h2>
+              <SearchIcon size={18} />
+              Track Your Shipment
+            </h2>
+            <span className="search-subtitle">Enter your tracking code for live updates</span>
+          </div>
           <form className="search-form" onSubmit={handleSubmit}>
-            <input
-              className="search-input"
-              type="text"
-              placeholder="Enter order code"
-              value={inputCode}
-              onChange={(e) => setInputCode(e.target.value)}
-              autoFocus
-            />
+            <div className="search-input-wrap">
+              <span className="search-input-icon">
+                <SearchIcon size={18} />
+              </span>
+              <input
+                className="search-input"
+                type="text"
+                placeholder="Enter order code"
+                value={inputCode}
+                onChange={(e) => setInputCode(e.target.value)}
+                autoFocus
+              />
+            </div>
             <button className="search-btn" type="submit" disabled={loading || !inputCode.trim()}>
-              {loading ? '🔄 Searching…' : '🔎 Track'}
+              {loading ? (
+                <>
+                  <span className="spinner" />
+                  Searching…
+                </>
+              ) : (
+                <>
+                  <SearchIcon size={16} />
+                  Track
+                </>
+              )}
             </button>
           </form>
         </section>
 
         {/* Error */}
         {error && (
-          <div className="error-banner">
-            ❌ <span>{error}</span>
+          <div className="error-banner" role="alert">
+            <AlertIcon size={18} />
+            <span>{error}</span>
           </div>
         )}
 
@@ -139,15 +172,18 @@ export default function App() {
 
         {/* Empty state */}
         {!orderData && !error && !loading && (
-          <div style={{ textAlign: 'center', padding: '48px 0', color: '#94a3b8' }}>
-            <div style={{ fontSize: '4rem', marginBottom: 16 }}>🚚</div>
-            <div style={{ fontSize: '1.1rem' }}>Enter an order code above to start tracking</div>
+          <div className="empty-state">
+            <div className="empty-state-icon">
+              <TruckIcon size={30} />
+            </div>
+            <h3>Ready to track your cargo</h3>
+            <p>Enter an order code above to view shipment details, live route progress, and driver location.</p>
           </div>
         )}
       </main>
 
       <footer className="footer">
-        Delivery Tracker — Real-time cargo tracking system &nbsp;|&nbsp; WebSocket powered 🔌
+        Delivery Tracker — Real-time cargo tracking system &nbsp;·&nbsp; WebSocket powered
       </footer>
     </div>
   );

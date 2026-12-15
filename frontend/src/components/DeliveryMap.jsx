@@ -173,7 +173,7 @@ export default function DeliveryMap({ waypoints = [], deliverPosition, status })
         center={mapCenter}
         zoom={13}
         scrollWheelZoom
-        style={{ height: '440px', width: '100%', borderRadius: 8 }}
+        style={{ width: '100%' }}
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'

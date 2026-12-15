@@ -1,5 +1,6 @@
 import { formatDate, badgeClass, statusIcon } from '../utils';
 import { StatusTimeline } from './StatusTimeline';
+import { ClipboardIcon, TruckIcon, ClockIcon } from './Icons';
 
 
 // ─── OrderCard ────────────────────────────────────────────────────────────────
@@ -8,16 +9,25 @@ export function OrderCard({ data }) {
   return (
     <div className="card">
       <div className="card-header">
-        📋 Order Details
+        <span className="card-header-title">
+          <span className="card-header-icon">
+            <ClipboardIcon size={18} />
+          </span>
+          Order Details
+        </span>
       </div>
       <div className="card-body">
-        <div className="order-code">{order.order_id}</div>
+        <div className="order-summary-top">
+          <div>
+            <div className="order-code-label">Tracking Code</div>
+            <div className="order-code">{order.order_id}</div>
+          </div>
+          <span className={badgeClass(order.status_label)}>
+            {statusIcon(order.status_label)} {order.status_label}
+          </span>
+        </div>
 
-        <span className={badgeClass(order.status_label)}>
-          {statusIcon(order.status_label)} {order.status_label}
-        </span>
-
-        <div className="info-grid" style={{ marginTop: 20 }}>
+        <div className="info-grid">
           <div className="info-item">
             <label>Sender</label>
             <span>{order.sender_name}</span>
@@ -34,7 +44,7 @@ export function OrderCard({ data }) {
             <label>Weight</label>
             <span>{order.weight_kg ? `${order.weight_kg} kg` : '—'}</span>
           </div>
-          <div className="info-item" style={{ gridColumn: '1 / -1' }}>
+          <div className="info-item info-item-full">
             <label>Description</label>
             <span>{order.descrpt || '—'}</span>
           </div>
@@ -48,20 +58,14 @@ export function OrderCard({ data }) {
           </div>
         </div>
 
-        <hr style={{ margin: '24px 0', borderColor: '#e2e8f0' }} />
+        <hr className="section-divider" />
 
-      {/* ── Header ── */}
-      <div className="mp-row mp-header-row">
-        <div className="mp-label-col">
-          <span className="mp-icon">🚚</span>
+        <div className="section-heading">
+          <span className="section-heading-icon">
+            <TruckIcon size={18} />
+          </span>
+          Delivery Progress
         </div>
-        <div className="mp-bar-col">
-          <span className="mp-title">Delivery Progress</span>
-        </div>
-        <div className="mp-value-col" />
-      </div>
-
-      <div className="mp-divider" />
         <StatusTimeline
           allStatuses={allStatuses}
           currentStatus={order.status_label}
@@ -71,8 +75,12 @@ export function OrderCard({ data }) {
         {/* Status History */}
         {history.length > 0 && (
           <>
-            <div style={{ fontWeight: 600, margin: '24px 0 12px', fontSize: '0.95rem' }}>
-              🕐 History Log
+            <hr className="section-divider" />
+            <div className="section-heading">
+              <span className="section-heading-icon">
+                <ClockIcon size={18} />
+              </span>
+              History Log
             </div>
             <ul className="history-list">
               {[...history].reverse().map((h, i) => {
@@ -80,7 +88,7 @@ export function OrderCard({ data }) {
                 return (
                   <li key={h.history_id ?? i} className="history-item">
                     <div className="history-dot" />
-                    <div>
+                    <div className="history-body">
                       <div className="history-label">
                         {statusIcon(h.status_label)} {h.status_label}
                       </div>
