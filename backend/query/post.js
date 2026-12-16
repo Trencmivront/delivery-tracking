@@ -47,6 +47,28 @@ const insert_order_location = `
     lng = VALUES(lng)
 `;
 
+const create_order = `
+  INSERT INTO orders
+    (order_id, sender_name, receiver_name, receiver_phone, descrpt, weight_kg, status_id, deliver_id)
+  VALUES
+    (UUID_TO_BIN(?), ?, ?, ?, ?, ?, ?, UUID_TO_BIN(?))
+`;
+
+const create_deliver = `
+  INSERT INTO deliver (deliver_id, deliver_name, deliver_number)
+  VALUES (UUID_TO_BIN(?), ?, ?)
+`;
+
+const create_order_status = `
+  INSERT INTO order_statuses (label)
+  VALUES (?)
+`;
+
+const create_firm_branch = `
+  INSERT INTO firm_branches (branch_name, city, town)
+  VALUES (?, ?, ?)
+`;
+
 module.exports = {
   insert_order_status,
   insert_deliver,
@@ -55,4 +77,8 @@ module.exports = {
   insert_order_history,
   insert_deliver_location,
   insert_order_location,
+  create_order,
+  create_deliver,
+  create_order_status,
+  create_firm_branch,
 };

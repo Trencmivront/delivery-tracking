@@ -84,6 +84,68 @@ const get_deliver_location_by_id = `
    WHERE deliver_id = UUID_TO_BIN(?)
 `;
 
+const get_all_delivers = `
+  SELECT BIN_TO_UUID(d.deliver_id) AS deliver_id,
+         d.deliver_name,
+         d.deliver_number,
+         dl.step_index,
+         dl.lat,
+         dl.lng,
+         d.created_at,
+         d.updated_at
+    FROM deliver d
+    LEFT JOIN deliver_location dl ON dl.deliver_id = d.deliver_id
+   ORDER BY d.created_at DESC
+`;
+
+const get_deliver_by_id = `
+  SELECT BIN_TO_UUID(d.deliver_id) AS deliver_id,
+         d.deliver_name,
+         d.deliver_number,
+         dl.step_index,
+         dl.lat,
+         dl.lng,
+         d.created_at,
+         d.updated_at
+    FROM deliver d
+    LEFT JOIN deliver_location dl ON dl.deliver_id = d.deliver_id
+   WHERE d.deliver_id = UUID_TO_BIN(?)
+`;
+
+const get_status_by_id = `
+  SELECT status_id, label
+    FROM order_statuses
+   WHERE status_id = ?
+`;
+
+const get_history_by_id = `
+  SELECT oh.history_id,
+         BIN_TO_UUID(oh.order_id) AS order_id,
+         oh.status_id,
+         os.label AS status_label,
+         oh.branch_id,
+         fb.branch_name,
+         fb.city,
+         fb.town,
+         oh.created_at
+    FROM order_history oh
+    JOIN order_statuses os ON os.status_id = oh.status_id
+    LEFT JOIN firm_branches fb ON fb.branch_id = oh.branch_id
+   WHERE oh.history_id = ?
+`;
+
+const get_all_branches = `
+  SELECT branch_id, branch_name, city, town, created_at, updated_at
+    FROM firm_branches
+   ORDER BY branch_id ASC
+`;
+
+const get_branch_by_id = `
+  SELECT branch_id, branch_name, city, town, created_at, updated_at
+    FROM firm_branches
+   WHERE branch_id = ?
+`;
+
 module.exports = {
   get_deliver_waypoints_by_order_id,
   get_order_status_by_id,
@@ -91,4 +153,10 @@ module.exports = {
   get_order_history_by_order_id,
   get_all_statuses,
   get_deliver_location_by_id,
+  get_all_delivers,
+  get_deliver_by_id,
+  get_status_by_id,
+  get_history_by_id,
+  get_all_branches,
+  get_branch_by_id,
 };
