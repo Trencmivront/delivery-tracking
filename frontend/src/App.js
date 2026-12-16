@@ -112,10 +112,6 @@ export default function App() {
               <p>Real-time cargo tracking with live driver location</p>
             </div>
           </div>
-          <div className="header-pill">
-            <span className="live-dot" />
-            Live Telemetry
-          </div>
         </div>
       </header>
 

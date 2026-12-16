@@ -1,8 +1,6 @@
 import { MapPinIcon } from './Icons';
 
 export function LiveLocationLabel({ deliverPosition, waypoints = [], status }) {
-  const total = waypoints.length;
-  const step = deliverPosition?.step_index ?? 0;
   const isMoving = status === 'In Transit' || status === 'Out for Delivery';
   const isDelivered = status === 'Delivered';
 
@@ -31,11 +29,6 @@ export function LiveLocationLabel({ deliverPosition, waypoints = [], status }) {
           </span>
         </div>
       </div>
-      {isMoving && total > 0 && (
-        <span className="mp-step-badge">
-          {Math.min(step + 1, total)} / {total}
-        </span>
-      )}
     </div>
   );
 }
