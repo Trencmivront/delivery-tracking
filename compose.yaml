@@ -39,22 +39,6 @@ services:
       - 4000:4000
       - 4001:4001
 
-# for the secure http connection certificate
-#   caddy:
-#     image: caddy:2
-#     restart: unless-stopped
-#     ports:
-#       - "80:80"
-#       - "443:443"
-#       - "443:443/udp"
-#     volumes:
-#       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-#       - caddy_data:/data
-#       - caddy_config:/config
-#     depends_on:
-#       - server
-#       - frontend
-
   # runs seed.js once to create tables and insert sample data, then exits
   seeder:
     depends_on:
@@ -80,8 +64,3 @@ services:
       NODE_ENV: production
     ports:
       - 3000:3000
-  
-volumes:
-  caddy_data:
-  caddy_config:
-    
